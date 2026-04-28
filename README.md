@@ -105,20 +105,18 @@ vpnbox rm hackthebox:academy-regular
 
 ## Comandos
 
-Los comandos largos siguen funcionando:
+`vpnbox --help` muestra los comandos simples:
 
-| Corto | Largo |
+| Comando | Uso |
 | --- | --- |
-| `vpnbox add` | `vpnbox import` |
-| `vpnbox ls` | `vpnbox list` |
-| `vpnbox up` | `vpnbox connect` |
-| `vpnbox down` | `vpnbox disconnect` |
-| `vpnbox st` | `vpnbox status` |
-| `vpnbox logs` | `vpnbox logs` |
-| `vpnbox rename` | `vpnbox rename` |
-| `vpnbox rm` | `vpnbox remove` |
-
-Tambien quedan disponibles `vpnmgr` y `vpn-manager` como alias de compatibilidad.
+| `vpnbox add` | Agrega perfiles `.ovpn` desde archivos o carpetas. Alias oculto: `import`. |
+| `vpnbox ls` | Lista las VPNs importadas. Alias oculto: `list`. |
+| `vpnbox up` | Conecta una VPN. Alias oculto: `connect`. |
+| `vpnbox down` | Desconecta la VPN activa. Alias oculto: `disconnect`. |
+| `vpnbox st` | Muestra el estado actual. Alias oculto: `status`. |
+| `vpnbox logs` | Muestra el log de OpenVPN. |
+| `vpnbox rename` | Renombra un perfil importado. |
+| `vpnbox rm` | Elimina un perfil importado. Alias oculto: `remove`. |
 
 Ayuda completa:
 

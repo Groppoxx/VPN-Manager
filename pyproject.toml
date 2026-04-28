@@ -10,9 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-vpnbox = "vpnmgr.cli:app"
-vpn-manager = "vpnmgr.cli:app"
-vpnmgr = "vpnmgr.cli:app"
+vpnbox = "vpnbox.cli:app"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -20,4 +18,4 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["vpnmgr"]
+packages = ["vpnbox"]

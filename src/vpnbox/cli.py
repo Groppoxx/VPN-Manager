@@ -69,8 +69,8 @@ def choose_profile_interactive(profiles: dict[str, Profile]) -> Profile:
     return items[n - 1]
 
 
-@app.command("add", help="Agrega perfiles .ovpn desde archivos o carpetas.")
-@app.command("import", help="Importa perfiles .ovpn desde archivos o carpetas.")
+@app.command("add", help="Agrega perfiles .ovpn desde archivos o carpetas. Alias: import.")
+@app.command("import", hidden=True)
 def import_vpns(
     paths: Optional[List[Path]] = typer.Argument(None, help="Archivos .ovpn o carpetas a importar."),
     source: Optional[List[Path]] = typer.Option(None, "--source", "-s", help="Archivo/carpeta fuente. Repite -s varias veces."),
@@ -217,8 +217,8 @@ def import_vpns(
     )
 
 
-@app.command("ls", help="Lista las VPNs importadas.")
-@app.command("list", help="Lista las VPNs importadas.")
+@app.command("ls", help="Lista las VPNs importadas. Alias: list.")
+@app.command("list", hidden=True)
 def list_profiles():
     ensure_dirs()
     index = load_index()
@@ -248,8 +248,8 @@ def list_profiles():
     console.print(table)
 
 
-@app.command("up", help="Conecta una VPN.")
-@app.command("connect", help="Conecta una VPN.")
+@app.command("up", help="Conecta una VPN. Alias: connect.")
+@app.command("connect", hidden=True)
 def connect(profile: Optional[str] = typer.Argument(None, help="ID exacto (proveedor:nombre) o nombre si es único")):
     ensure_dirs()
     index = load_index()
@@ -313,8 +313,8 @@ def connect(profile: Optional[str] = typer.Argument(None, help="ID exacto (prove
     console.print(f"[dim]Log:[/dim] {logfile}")
 
 
-@app.command("down", help="Desconecta la VPN activa.")
-@app.command("disconnect", help="Desconecta la VPN activa.")
+@app.command("down", help="Desconecta la VPN activa. Alias: disconnect.")
+@app.command("disconnect", hidden=True)
 def disconnect():
     ensure_dirs()
     active = read_active()
@@ -335,8 +335,8 @@ def disconnect():
     console.print("[green]OK[/green] desconectado.")
 
 
-@app.command("st", help="Muestra el estado actual.")
-@app.command("status", help="Muestra el estado actual.")
+@app.command("st", help="Muestra el estado actual. Alias: status.")
+@app.command("status", hidden=True)
 def status():
     ensure_dirs()
     active = read_active()
@@ -438,8 +438,8 @@ def rename_profile(
     console.print(f"[green]OK[/green] {profile_id} -> {new_id}")
 
 
-@app.command("rm", help="Elimina un perfil importado.")
-@app.command("remove", help="Elimina un perfil importado.")
+@app.command("rm", help="Elimina un perfil importado. Alias: remove.")
+@app.command("remove", hidden=True)
 def remove(profile_id: str = typer.Argument(..., help="ID exacto, ej: hackthebox:academy-regular")):
     ensure_dirs()
     index = load_index()
