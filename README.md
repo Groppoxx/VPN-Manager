@@ -28,7 +28,15 @@ sudo apt install -y openvpn python3 python3-pip pipx
 Desde la carpeta del proyecto:
 
 ```bash
-pipx install -e .
+pipx install .
+```
+
+Si ya habias instalado `vpnbox` antes en modo editable con `pipx install -e .`,
+reinstala de forma limpia:
+
+```bash
+pipx uninstall vpnbox
+pipx install .
 ```
 
 Si `vpnbox` no aparece como comando, ejecuta:
