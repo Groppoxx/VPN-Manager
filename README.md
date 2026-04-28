@@ -1,249 +1,184 @@
-# VPN Manager
+# vpnbox
 
-A lightweight CLI to **organize and manage OpenVPN `.ovpn` profiles** (Hack The Box, TryHackMe, and custom) on Linux.  
-It solves the common problem of having VPN files scattered across your downloads folder by importing them into a clean folder structure and letting you connect/disconnect easily.
+Gestor simple de perfiles OpenVPN para laboratorios como Hack The Box,
+TryHackMe y entornos propios.
 
-## Why this exists
+La idea es evitar tener archivos `.ovpn` sueltos en `Downloads` y no escribir
+`sudo openvpn archivo.ovpn` manualmente cada vez.
 
-If you regularly download VPN configs from platforms like **Hack The Box** or **TryHackMe**, you quickly end up with:
-- `.ovpn` files everywhere
-- duplicated files with similar names
-- no easy way to find “the right one”
-- manual `sudo openvpn somefile.ovpn` every time
+## Requisitos
 
-**vpn-manager** fixes that with:
-- import + organization
-- deduplication
-- simple interactive connect/disconnect/status
-
-## Features
-
-- Import `.ovpn` files from `~/Downloads` and `~/Documents` (or custom folders)
-- Organize profiles by provider: `hackthebox/`, `tryhackme/`, `custom/`
-- **Deduplicate by SHA-256 hash** (real content-based dedupe)
-- Replace older profile if same name but new content (optional backup)
-- Sanitize profiles by removing `persist-key` (deprecated/ignored in modern OpenVPN)
-- Connect/disconnect using OpenVPN daemon mode (PID + log management)
-- `disconnect` stops OpenVPN even if it runs as root (`sudo kill`)
-- `status` shows active profile + tun/tap interfaces
-- Log and pid made readable **without sudo** (`sudo chown` after starting OpenVPN)
-
-## Requirements
-
-- Linux (Kali / Debian / Ubuntu recommended)
+- Linux
+- Python 3.11 o superior
 - `openvpn`
-- Python **>= 3.11**
-- `pipx` recommended (isolated install)
+- `pipx` recomendado para instalar la herramienta aislada
+- un usuario con permisos de `sudo`
 
-You also need a user with `sudo` privileges (OpenVPN requires root networking changes).
+Instala esos paquetes con el gestor de paquetes de tu distribucion.
 
-## Installation
-
-### Option A — Recommended (pipx)
+Ejemplo en distribuciones basadas en Debian:
 
 ```bash
 sudo apt update
-sudo apt install -y openvpn python3 python3-pip
+sudo apt install -y openvpn python3 python3-pip pipx
+```
 
-python3 -m pip install --user pipx
-python3 -m pipx ensurepath
-# restart your terminal session
+## Instalacion
 
-# inside the repo folder
+Desde la carpeta del proyecto:
+
+```bash
 pipx install -e .
 ```
 
-### Option B — pip (virtualenv)
+Si `vpnbox` no aparece como comando, ejecuta:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+python3 -m pipx ensurepath
 ```
 
-## Quick start
+Cierra y abre la terminal.
 
-### 1) Import VPN profiles
+## Uso rapido
 
-Default import sources:
-- `~/Downloads`
-- `~/Documents`
+Agregar una VPN desde una ruta especifica:
 
 ```bash
-vpn-manager import
+vpnbox add ~/Downloads/lab.ovpn
 ```
 
-Import from specific folders:
+Agregar todas las VPNs de `Downloads` y `Documents`:
 
 ```bash
-vpn-manager import --source ~/Downloads --source ~/SomeFolder
+vpnbox add
 ```
 
-By default, `import` **moves** the `.ovpn` into vpn-manager storage.  
-If you want to keep the original file, use **copy mode**:
+Ver perfiles guardados:
 
 ```bash
-vpn-manager import --copy
+vpnbox ls
 ```
 
-### 2) List imported profiles
+Conectar de forma interactiva:
 
 ```bash
-vpn-manager list
+vpnbox up
 ```
 
-### 3) Connect (interactive)
+Conectar por nombre o ID:
 
 ```bash
-vpn-manager connect
+vpnbox up academy-regular
+vpnbox up hackthebox:academy-regular
 ```
 
-Or connect by ID:
+Ver estado:
 
 ```bash
-vpn-manager connect hackthebox:academy-regular
+vpnbox st
 ```
 
-### 4) Check status
+Ver logs de OpenVPN:
 
 ```bash
-vpn-manager status
+vpnbox logs
+vpnbox logs -f
 ```
 
-### 5) View logs
+Desconectar:
 
 ```bash
-tail -f ~/.local/state/vpnmgr/openvpn.log
+vpnbox down
 ```
 
-### 6) Disconnect
+Renombrar un perfil:
 
 ```bash
-vpn-manager disconnect
+vpnbox rename hackthebox:academy-regular academy
 ```
 
-### 7) Remove a profile
+Eliminar un perfil:
 
 ```bash
-vpn-manager remove hackthebox:academy-regular
+vpnbox rm hackthebox:academy-regular
 ```
 
-## Command reference
+## Comandos
 
-### `vpn-manager import`
+Los comandos largos siguen funcionando:
 
-Common options:
+| Corto | Largo |
+| --- | --- |
+| `vpnbox add` | `vpnbox import` |
+| `vpnbox ls` | `vpnbox list` |
+| `vpnbox up` | `vpnbox connect` |
+| `vpnbox down` | `vpnbox disconnect` |
+| `vpnbox st` | `vpnbox status` |
+| `vpnbox logs` | `vpnbox logs` |
+| `vpnbox rename` | `vpnbox rename` |
+| `vpnbox rm` | `vpnbox remove` |
 
-- `--source / -s` (repeatable): add source folders
-- `--provider / -p`: force provider (`hackthebox`, `tryhackme`, `custom`)
-- `--move/--copy`: move (default) or copy imported files
-- `--replace/--no-replace`: if same filename but different content, replace it
-- `--backup/--no-backup`: if replacing, keep a `.bak.<timestamp>` backup
-- `--dry-run`: show what would happen without changing files
-- `--sanitize/--no-sanitize`: remove `persist-key` line (default: on)
-- `--disable-compression`: remove `compress/comp-lzo` and add `allow-compression no`
-  - **Warning:** some VPN servers may require compression; use only if you know your provider supports it.
+Tambien quedan disponibles `vpnmgr` y `vpn-manager` como alias de compatibilidad.
 
-Examples:
+Ayuda completa:
 
 ```bash
-vpn-manager import --dry-run
-vpn-manager import -s ~/Downloads -s ~/VPNs --copy
-vpn-manager import --provider hackthebox
+vpnbox --help
+vpnbox add --help
 ```
 
-### `vpn-manager connect`
+## Como organiza los archivos
 
-- If you don’t pass an argument, it shows an interactive menu.
-- If you pass an ID (like `hackthebox:academy-regular`), it connects directly.
+Los perfiles se guardan en:
 
-### `vpn-manager disconnect`
+```text
+~/.local/share/vpnbox/vpns/
+```
 
-- Stops the tracked OpenVPN process using `sudo kill -15`.
-- If no OpenVPN processes remain, it attempts to bring down `tun0` (best-effort).
+Separados por proveedor:
 
-### `vpn-manager status`
+```text
+hackthebox/
+tryhackme/
+custom/
+```
 
-Shows:
-- active profile (if tracked)
-- PID alive check
-- tun/tap interfaces currently present
+El estado y los logs se guardan en:
 
-## Where vpn-manager stores everything
+```text
+~/.local/state/vpnbox/
+```
 
-vpn-manager follows XDG-like paths:
+## Notas
 
-- **Profiles**: `~/.local/share/vpnmgr/vpns/<provider>/`
-- **Index**: `~/.local/share/vpnmgr/index.json`
-- **Runtime state / logs**: `~/.local/state/vpnmgr/`
+- Por defecto, `add` mueve los `.ovpn` al almacenamiento de `vpnbox`.
+- Usa `--copy` si quieres conservar el archivo original.
+- Detecta duplicados por SHA-256.
+- Si encuentra el mismo nombre con contenido distinto, reemplaza el perfil y crea backup.
+- Al importar, elimina `persist-key` porque OpenVPN moderno lo ignora.
+- `--dry-run` solo simula la importacion: muestra que haria, pero no mueve archivos ni cambia el indice.
+- `logs -f` deja el log abierto en vivo, util cuando una VPN no conecta o tarda en levantar `tun0`.
+- `rename` cambia el nombre guardado, el ID y el nombre del archivo `.ovpn` dentro de `vpnbox`.
 
-## Troubleshooting
-
-### “PID alive: no” but tun0 exists
-This usually happens when OpenVPN is running as root and regular `kill(pid, 0)` returns permission errors.
-vpn-manager treats permission errors as **alive**, so this should be fixed in current versions.
-
-### tun0 stays up after disconnect
-Possible causes:
-- Another OpenVPN process is still running
-- The interface wasn’t brought down by OpenVPN (or routes persist)
-
-Check:
+Ejemplos utiles:
 
 ```bash
-pgrep -a openvpn
-ip a | grep -E "tun|tap"
+vpnbox add ~/Downloads --copy
+vpnbox add ~/Downloads/htb.ovpn --provider hackthebox
+vpnbox add --dry-run
+vpnbox logs -n 120
+vpnbox rename hackthebox:academy-regular academy
 ```
 
-Then you can manually bring down `tun0`:
+## Desinstalar
 
 ```bash
-sudo ip link set tun0 down
+pipx uninstall vpnbox
 ```
 
-### Log file “Permission denied”
-vpn-manager attempts to `chown` the log file to your user after starting OpenVPN.  
-If your sudo configuration blocks it, view it with:
+Los perfiles quedan guardados en `~/.local/share/vpnbox/`. Borralos manualmente
+solo si ya no los necesitas.
 
-```bash
-sudo tail -f ~/.local/state/vpnmgr/openvpn.log
-```
+## Aviso
 
-### OpenVPN warnings about compression
-If you see compression-related warnings, you can import using:
-
-```bash
-vpn-manager import --disable-compression
-```
-
-But note: this may break compatibility with some VPN configs.
-
-## Security notes
-
-- Imported `.ovpn` files are set to permissions **600** when possible
-- Sanitization removes `persist-key` by default because modern OpenVPN versions ignore it
-- This tool does **not** modify certificates/keys inside your `.ovpn`; it only organizes and launches OpenVPN
-
-## Uninstall
-
-If installed via pipx:
-
-```bash
-pipx uninstall vpn-manager
-```
-
-The stored VPN files remain in:
-
-- `~/.local/share/vpnmgr/`
-- `~/.local/state/vpnmgr/`
-
-Remove them manually if you want:
-
-```bash
-rm -rf ~/.local/share/vpnmgr ~/.local/state/vpnmgr
-```
-
-## Disclaimer
-
-This project is intended for managing VPN configuration files for authorized environments.
-You are responsible for complying with laws and platform rules.
+Usa esta herramienta solo con VPNs y laboratorios donde tengas autorizacion.

@@ -1,5 +1,5 @@
 [project]
-name = "vpn-manager"
+name = "vpnbox"
 version = "0.2.0"
 description = "Organiza y gestiona VPNs (.ovpn) de HTB/THM/custom en Linux."
 readme = "README.md"
@@ -10,7 +10,9 @@ dependencies = [
 ]
 
 [project.scripts]
+vpnbox = "vpnmgr.cli:app"
 vpn-manager = "vpnmgr.cli:app"
+vpnmgr = "vpnmgr.cli:app"
 
 [build-system]
 requires = ["setuptools>=68"]

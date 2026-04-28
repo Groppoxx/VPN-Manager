@@ -46,11 +46,16 @@ def parse_remote(content: str) -> Tuple[Optional[str], Optional[int], Optional[s
 def list_ovpn_files(sources: List[Path]) -> List[Path]:
     files: List[Path] = []
     for src in sources:
+        src = src.expanduser()
         if not src.exists():
             continue
-        for p in src.glob("*.ovpn"):
-            if p.is_file():
-                files.append(p)
+        if src.is_file() and src.suffix.lower() == ".ovpn":
+            files.append(src)
+            continue
+        if src.is_dir():
+            for p in src.glob("*.ovpn"):
+                if p.is_file():
+                    files.append(p)
     return sorted(files)
 
 def sanitize_ovpn_text(text: str, disable_compression: bool) -> str:
@@ -72,7 +77,7 @@ def sanitize_ovpn_text(text: str, disable_compression: bool) -> str:
 
     if disable_compression and removed_compress:
         out_lines.append("")
-        out_lines.append("# Added by vpn-manager: disable compression (security hardening)")
+        out_lines.append("# Added by vpnbox: disable compression (security hardening)")
         out_lines.append("allow-compression no")
 
     return "\n".join(out_lines).rstrip() + "\n"

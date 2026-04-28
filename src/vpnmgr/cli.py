@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
@@ -10,7 +11,7 @@ from rich.console import Console
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from .config import DEFAULT_SOURCES, PROVIDERS, VPNS_DIR, ensure_dirs
+from .config import DEFAULT_SOURCES, PROVIDERS, STATE_DIR, VPNS_DIR, ensure_dirs
 from .models import Profile
 from .openvpn import (
     any_openvpn_running,
@@ -31,7 +32,11 @@ from .ovpn import (
 )
 from .storage import clear_active, get_profiles, load_index, now_iso_local, read_active, save_index, write_active
 
-app = typer.Typer(add_completion=False, no_args_is_help=True)
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Gestor simple de perfiles OpenVPN para HTB, THM y laboratorios propios.",
+)
 console = Console()
 
 
@@ -64,9 +69,11 @@ def choose_profile_interactive(profiles: dict[str, Profile]) -> Profile:
     return items[n - 1]
 
 
-@app.command("import")
+@app.command("add", help="Agrega perfiles .ovpn desde archivos o carpetas.")
+@app.command("import", help="Importa perfiles .ovpn desde archivos o carpetas.")
 def import_vpns(
-    source: List[Path] = typer.Option(None, "--source", "-s", help="Carpetas fuente. Repite -s varias veces."),
+    paths: Optional[List[Path]] = typer.Argument(None, help="Archivos .ovpn o carpetas a importar."),
+    source: Optional[List[Path]] = typer.Option(None, "--source", "-s", help="Archivo/carpeta fuente. Repite -s varias veces."),
     provider: Optional[str] = typer.Option(None, "--provider", "-p", help="Forzar proveedor: hackthebox|tryhackme|custom."),
     move: bool = typer.Option(True, "--move/--copy", help="Mover o copiar (default: mover)."),
     replace: bool = typer.Option(True, "--replace/--no-replace", help="Reemplazar si mismo nombre pero distinto contenido."),
@@ -76,7 +83,13 @@ def import_vpns(
     disable_compression: bool = typer.Option(False, "--disable-compression", help="Hardening: quita compresión (puede romper compatibilidad)."),
 ):
     ensure_dirs()
-    sources = source if source else DEFAULT_SOURCES
+    sources = []
+    if paths:
+        sources.extend(paths)
+    if source:
+        sources.extend(source)
+    if not sources:
+        sources = DEFAULT_SOURCES
 
     if provider and provider not in PROVIDERS:
         console.print(f"[red]Proveedor inválido[/red]. Usa: {', '.join(PROVIDERS)}")
@@ -84,7 +97,7 @@ def import_vpns(
 
     candidates = list_ovpn_files(sources)
     if not candidates:
-        console.print("[yellow]No encontré .ovpn en las rutas dadas.[/yellow]")
+        console.print("[yellow]No encontré archivos .ovpn en las rutas dadas.[/yellow]")
         raise typer.Exit(0)
 
     index = load_index()
@@ -115,6 +128,7 @@ def import_vpns(
         dest_dir = VPNS_DIR / prov
         dest_path = dest_dir / f"{base_name}.ovpn"
         remote_host, remote_port, proto = parse_remote(text)
+        replacing_existing_profile = False
 
         if dest_path.exists():
             old_hash = sha256_bytes(dest_path.read_bytes())
@@ -126,8 +140,10 @@ def import_vpns(
                 i = 2
                 while (dest_dir / f"{base_name}-{i}.ovpn").exists():
                     i += 1
-                dest_path = dest_dir / f"{base_name}-{i}.ovpn"
+                base_name = f"{base_name}-{i}"
+                dest_path = dest_dir / f"{base_name}.ovpn"
             else:
+                replacing_existing_profile = True
                 replaced_count += 1
                 if backup:
                     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -139,7 +155,7 @@ def import_vpns(
                         dest_path.unlink(missing_ok=True)
 
         profile_id = f"{prov}:{base_name}"
-        if profile_id in profiles:
+        if profile_id in profiles and not replacing_existing_profile:
             j = 2
             while f"{prov}:{base_name}-{j}" in profiles:
                 j += 1
@@ -171,43 +187,48 @@ def import_vpns(
             except Exception:
                 pass
 
-        index.setdefault("profiles", {})[profile_id] = {
-            "name": base_name,
-            "provider": prov,
-            "path": str(dest_path),
-            "sha256": h,
-            "remote_host": remote_host,
-            "remote_port": remote_port,
-            "proto": proto,
-            "imported_at": now_iso_local(),
-            "last_used_at": None,
-        }
-        profiles[profile_id] = Profile(
-            id=profile_id, name=base_name, provider=prov, path=str(dest_path), sha256=h,
-            remote_host=remote_host, remote_port=remote_port, proto=proto, imported_at=now_iso_local(),
-        )
+            imported_at = now_iso_local()
+            index.setdefault("profiles", {})[profile_id] = {
+                "name": base_name,
+                "provider": prov,
+                "path": str(dest_path),
+                "sha256": h,
+                "remote_host": remote_host,
+                "remote_port": remote_port,
+                "proto": proto,
+                "imported_at": imported_at,
+                "last_used_at": None,
+            }
+            profiles[profile_id] = Profile(
+                id=profile_id, name=base_name, provider=prov, path=str(dest_path), sha256=h,
+                remote_host=remote_host, remote_port=remote_port, proto=proto, imported_at=imported_at,
+            )
         hashes_existing[h] = profile_id
         imported += 1
 
-    save_index(index)
+    if not dry_run:
+        save_index(index)
+    imported_label = "Se importarían" if dry_run else "Importadas"
+    replaced_label = "Se reemplazarían" if dry_run else "Reemplazadas"
     console.print(
-        f"\n[green]Importadas:[/green] {imported} | "
+        f"\n[green]{imported_label}:[/green] {imported} | "
         f"[yellow]Saltadas:[/yellow] {skipped} | "
-        f"[magenta]Reemplazadas:[/magenta] {replaced_count}"
+        f"[magenta]{replaced_label}:[/magenta] {replaced_count}"
     )
 
 
-@app.command("list")
+@app.command("ls", help="Lista las VPNs importadas.")
+@app.command("list", help="Lista las VPNs importadas.")
 def list_profiles():
     ensure_dirs()
     index = load_index()
     profiles = get_profiles(index)
 
     if not profiles:
-        console.print("[yellow]No hay VPNs importadas. Usa: vpn-manager import[/yellow]")
+        console.print("[yellow]No hay VPNs importadas. Usa: vpnbox add[/yellow]")
         raise typer.Exit(0)
 
-    table = Table(title="VPNs (vpn-manager)")
+    table = Table(title="VPNs (vpnbox)")
     table.add_column("ID", style="dim")
     table.add_column("Proveedor")
     table.add_column("Nombre")
@@ -227,13 +248,14 @@ def list_profiles():
     console.print(table)
 
 
-@app.command()
+@app.command("up", help="Conecta una VPN.")
+@app.command("connect", help="Conecta una VPN.")
 def connect(profile: Optional[str] = typer.Argument(None, help="ID exacto (proveedor:nombre) o nombre si es único")):
     ensure_dirs()
     index = load_index()
     profiles = get_profiles(index)
     if not profiles:
-        console.print("[yellow]No hay VPNs importadas. Usa: vpn-manager import[/yellow]")
+        console.print("[yellow]No hay VPNs importadas. Usa: vpnbox add[/yellow]")
         raise typer.Exit(1)
 
     selected: Optional[Profile] = None
@@ -291,7 +313,8 @@ def connect(profile: Optional[str] = typer.Argument(None, help="ID exacto (prove
     console.print(f"[dim]Log:[/dim] {logfile}")
 
 
-@app.command()
+@app.command("down", help="Desconecta la VPN activa.")
+@app.command("disconnect", help="Desconecta la VPN activa.")
 def disconnect():
     ensure_dirs()
     active = read_active()
@@ -312,7 +335,8 @@ def disconnect():
     console.print("[green]OK[/green] desconectado.")
 
 
-@app.command()
+@app.command("st", help="Muestra el estado actual.")
+@app.command("status", help="Muestra el estado actual.")
 def status():
     ensure_dirs()
     active = read_active()
@@ -330,13 +354,98 @@ def status():
         console.print(f"Interfaces: {', '.join(tuns) if tuns else '-'}")
 
 
-@app.command()
+@app.command("logs", help="Muestra el log de OpenVPN.")
+def logs(
+    lines: int = typer.Option(80, "--lines", "-n", min=1, help="Cantidad de líneas a mostrar."),
+    follow: bool = typer.Option(False, "--follow", "-f", help="Seguir el log en vivo."),
+):
+    ensure_dirs()
+    active = read_active()
+    logfile = Path(active["logfile"]) if active and active.get("logfile") else STATE_DIR / "openvpn.log"
+
+    if not logfile.exists():
+        console.print("[yellow]Aún no hay logs de OpenVPN.[/yellow]")
+        console.print("[dim]Conecta una VPN primero con: vpnbox up[/dim]")
+        raise typer.Exit(0)
+
+    if follow:
+        subprocess.run(["tail", "-n", str(lines), "-f", str(logfile)], check=False)
+        return
+
+    try:
+        content = logfile.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except PermissionError:
+        console.print(f"[red]No puedo leer el log sin permisos:[/red] {logfile}")
+        console.print(f"[dim]Prueba con: sudo tail -n {lines} {logfile}[/dim]")
+        raise typer.Exit(1)
+
+    for line in content[-lines:]:
+        console.print(line, markup=False)
+
+
+@app.command("rename", help="Renombra un perfil importado.")
+def rename_profile(
+    profile_id: str = typer.Argument(..., help="ID exacto, ej: hackthebox:academy-regular"),
+    new_name: str = typer.Argument(..., help="Nuevo nombre del perfil."),
+):
+    ensure_dirs()
+    index = load_index()
+    profiles = get_profiles(index)
+
+    if profile_id not in profiles:
+        console.print("[red]No existe ese ID.[/red] Usa: vpnbox ls")
+        raise typer.Exit(2)
+
+    clean_name = safe_name(new_name)
+    if not clean_name:
+        console.print("[red]Nombre inválido.[/red]")
+        raise typer.Exit(2)
+
+    profile = profiles[profile_id]
+    new_id = f"{profile.provider}:{clean_name}"
+    if new_id != profile_id and new_id in profiles:
+        console.print(f"[red]Ya existe:[/red] {new_id}")
+        raise typer.Exit(2)
+
+    old_path = Path(profile.path)
+    if not old_path.exists():
+        console.print(f"[red]No existe el archivo del perfil:[/red] {old_path}")
+        raise typer.Exit(1)
+
+    new_path = old_path.with_name(f"{clean_name}.ovpn")
+    if new_path != old_path and new_path.exists():
+        console.print(f"[red]Ya existe ese archivo:[/red] {new_path}")
+        raise typer.Exit(2)
+
+    if new_id == profile_id and new_path == old_path:
+        console.print("[yellow]El perfil ya tiene ese nombre.[/yellow]")
+        raise typer.Exit(0)
+
+    old_path.rename(new_path)
+
+    data = index.setdefault("profiles", {}).pop(profile_id)
+    data["name"] = clean_name
+    data["path"] = str(new_path)
+    index["profiles"][new_id] = data
+    save_index(index)
+
+    active = read_active()
+    if active and active.get("profile_id") == profile_id:
+        active["profile_id"] = new_id
+        active["name"] = clean_name
+        write_active(active)
+
+    console.print(f"[green]OK[/green] {profile_id} -> {new_id}")
+
+
+@app.command("rm", help="Elimina un perfil importado.")
+@app.command("remove", help="Elimina un perfil importado.")
 def remove(profile_id: str = typer.Argument(..., help="ID exacto, ej: hackthebox:academy-regular")):
     ensure_dirs()
     index = load_index()
     profiles = get_profiles(index)
     if profile_id not in profiles:
-        console.print("[red]No existe ese ID.[/red] Usa: vpn-manager list")
+        console.print("[red]No existe ese ID.[/red] Usa: vpnbox ls")
         raise typer.Exit(2)
 
     p = profiles[profile_id]
